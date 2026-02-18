@@ -1,0 +1,18 @@
+services:
+  video-time-guard:
+    build: .
+    container_name: video-time-guard
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/app/data
+      - /proc/1/ns/net:/host_ns:ro
+      - /proc/sys/net/ipv4/ip_forward:/host_ip_forward
+    cap_add:
+      - SYS_ADMIN
+      - NET_ADMIN
+    restart: unless-stopped
+    environment:
+      - TZ=Asia/Tokyo
+      # テレビのIPアドレスを設定（デフォルト: 192.168.1.100）
+      - TV_IP=${TV_IP:-192.168.1.100}
