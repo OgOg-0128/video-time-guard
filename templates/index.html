@@ -33,7 +33,7 @@
             100% { background-position: 0% 50%; }
         }
 
-        /* 背景パーティクル */
+        /* Background particles */
         .particles {
             position: absolute;
             width: 100%;
@@ -352,7 +352,7 @@
             border: 1px solid rgba(238, 9, 121, 0.4);
         }
 
-        /* ローディングアニメーション */
+        /* Loading animation */
         @keyframes rotate {
             from { transform: rotate(0deg); }
             to { transform: rotate(360deg); }
@@ -395,7 +395,7 @@
     </div>
 
     <script>
-        // パーティクル生成
+        // Generate particles
         function createParticles() {
             const particles = document.getElementById('particles');
             for (let i = 0; i < 50; i++) {
@@ -514,7 +514,7 @@
             }
         }
 
-        // 初回実行と定期更新
+        // Initial execution and periodic update
         updateStatus();
         updateInterval = setInterval(updateStatus, 1000);
     </script>

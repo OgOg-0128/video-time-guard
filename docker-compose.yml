@@ -14,5 +14,5 @@ services:
     restart: unless-stopped
     environment:
       - TZ=Asia/Tokyo
-      # テレビのIPアドレスを設定（デフォルト: 192.168.1.100）
+      # Set TV IP address (default: 192.168.1.100)
       - TV_IP=${TV_IP:-192.168.1.100}

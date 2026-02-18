@@ -1,7 +1,7 @@
 """
-動画サービス視聴制限管理システム
-- 管理UI: ポート8080
-- iptablesでHTTPS通信を時間制御
+Video streaming time restriction management system
+- Management UI: port 8080
+- HTTPS traffic time control via iptables
 """
 from flask import Flask, render_template, request, jsonify
 import json
@@ -12,17 +12,17 @@ from pathlib import Path
 
 app = Flask(__name__)
 
-# データ保存用ディレクトリ
+# Data storage directory
 DATA_DIR = Path('/app/data')
 DATA_DIR.mkdir(exist_ok=True)
 CONFIG_FILE = DATA_DIR / 'config.json'
 
-# テレビのIPアドレス（環境変数で設定可能）
+# TV IP address (configurable via environment variable)
 TV_IP = os.environ.get('TV_IP', '192.168.1.100')
 
 
 def load_config():
-    """設定を読み込む"""
+    """Load configuration"""
     if CONFIG_FILE.exists():
         with open(CONFIG_FILE, 'r') as f:
             return json.load(f)
@@ -35,15 +35,15 @@ def load_config():
 
 
 def save_config(config):
-    """設定を保存する"""
+    """Save configuration"""
     with open(CONFIG_FILE, 'w') as f:
         json.dump(config, f, indent=2)
 
 
 def run_iptables_command(args, ignore_errors=False):
-    """ホストのネットワーク名前空間でiptablesコマンドを実行"""
+    """Execute iptables command in host network namespace"""
     try:
-        # nsenterを使ってホストのネットワーク名前空間でコマンドを実行
+        # Run command in host network namespace via nsenter
         full_args = ["nsenter", "--net=/host_ns"] + args
         result = subprocess.run(
             full_args,
@@ -63,14 +63,14 @@ def run_iptables_command(args, ignore_errors=False):
 
 
 def block_https_traffic():
-    """テレビからのHTTPS通信をブロック"""
+    """Block HTTPS traffic from the TV"""
     print(f"[IPTABLES] Blocking HTTPS traffic from {TV_IP}", flush=True)
-    # 既存のブロックルールを全て削除（重複防止）
+    # Remove all existing block rules to prevent duplicates
     delete_args = ["iptables", "-D", "FORWARD", "-s", TV_IP, "-p", "tcp",
                    "--dport", "443", "-j", "REJECT", "--reject-with", "tcp-reset"]
     while run_iptables_command(delete_args, ignore_errors=True):
         pass
-    # 新しいブロックルールを1つ追加
+    # Add a single new block rule
     return run_iptables_command(
         ["iptables", "-I", "FORWARD", "1", "-s", TV_IP, "-p", "tcp",
          "--dport", "443", "-j", "REJECT", "--reject-with", "tcp-reset"]
@@ -78,15 +78,15 @@ def block_https_traffic():
 
 
 def allow_https_traffic():
-    """テレビからのHTTPS通信を許可"""
+    """Allow HTTPS traffic from the TV"""
     print(f"[IPTABLES] Allowing HTTPS traffic from {TV_IP}", flush=True)
-    # ブロックルールを全て削除（重複ルール対策でループ）
+    # Remove all block rules (loop to handle duplicate rules)
     delete_args = ["iptables", "-D", "FORWARD", "-s", TV_IP, "-p", "tcp",
                    "--dport", "443", "-j", "REJECT", "--reject-with", "tcp-reset"]
     removed = 0
     while run_iptables_command(delete_args, ignore_errors=True):
         removed += 1
-        if removed >= 10:  # 安全上限
+        if removed >= 10:  # Safety limit
             break
     if removed == 0:
         print(f"[IPTABLES] No REJECT rules found for {TV_IP}", flush=True)
@@ -96,10 +96,10 @@ def allow_https_traffic():
 
 
 def setup_tv_routing():
-    """起動時にテレビのルーティング用ACCEPTルールとMASQUERADEを設定"""
+    """Set up ACCEPT rules and MASQUERADE for TV routing on startup"""
     print(f"[IPTABLES] Setting up routing rules for {TV_IP}", flush=True)
 
-    # IPフォワーディングを有効化（ホストの /proc/sys/net/ipv4/ip_forward に直接書き込み）
+    # Enable IP forwarding (write directly to host /proc/sys/net/ipv4/ip_forward)
     try:
         with open('/host_ip_forward', 'w') as f:
             f.write('1\n')
@@ -107,7 +107,7 @@ def setup_tv_routing():
     except Exception as e:
         print(f"[SETUP] Warning: Could not enable host IP forwarding: {e}", flush=True)
 
-    # FROM TV: ACCEPTルール（重複防止のため-Cで確認してから追加）
+    # FROM TV: ACCEPT rule (check with -C to prevent duplicates)
     src_exists = run_iptables_command(
         ["iptables", "-C", "FORWARD", "-s", TV_IP, "-j", "ACCEPT"],
         ignore_errors=True
@@ -115,7 +115,7 @@ def setup_tv_routing():
     if not src_exists:
         run_iptables_command(["iptables", "-A", "FORWARD", "-s", TV_IP, "-j", "ACCEPT"])
 
-    # TO TV（戻りパケット）: ACCEPTルール
+    # TO TV (return packets): ACCEPT rule
     dst_exists = run_iptables_command(
         ["iptables", "-C", "FORWARD", "-d", TV_IP, "-m", "state",
          "--state", "RELATED,ESTABLISHED", "-j", "ACCEPT"],
@@ -127,7 +127,7 @@ def setup_tv_routing():
              "--state", "RELATED,ESTABLISHED", "-j", "ACCEPT"]
         )
 
-    # NAT MASQUERADEルール（テレビのIPをホストのIPに変換してインターネットへ転送）
+    # NAT MASQUERADE rule (translate TV IP to host IP for internet forwarding)
     masq_exists = run_iptables_command(
         ["iptables", "-t", "nat", "-C", "POSTROUTING", "-s", TV_IP, "-j", "MASQUERADE"],
         ignore_errors=True
@@ -139,7 +139,7 @@ def setup_tv_routing():
 
 
 def is_access_allowed():
-    """現在動画サービスへのアクセスが許可されているか確認"""
+    """Check if video streaming access is currently allowed"""
     config = load_config()
 
     if not config['is_active']:
@@ -152,7 +152,7 @@ def is_access_allowed():
     end_time = datetime.fromisoformat(config['end_time'])
 
     if now > end_time:
-        # 時間切れの場合、設定をリセット & HTTPS通信をブロック
+        # Time expired: reset config & block HTTPS traffic
         config['is_active'] = False
         config['start_time'] = None
         config['end_time'] = None
@@ -164,7 +164,7 @@ def is_access_allowed():
 
 
 def get_remaining_time():
-    """残り時間を取得（秒）"""
+    """Get remaining time in seconds"""
     config = load_config()
 
     if not config['is_active'] or not config['end_time']:
@@ -182,13 +182,13 @@ def get_remaining_time():
 
 @app.route('/')
 def index():
-    """メインページ"""
+    """Main page"""
     return render_template('index.html')
 
 
 @app.route('/api/status')
 def status():
-    """現在の状態を取得"""
+    """Get current state"""
     config = load_config()
     allowed = is_access_allowed()
     remaining = get_remaining_time()
@@ -202,14 +202,14 @@ def status():
 
 @app.route('/api/start', methods=['POST'])
 def start_timer():
-    """タイマーを開始"""
+    """Start timer"""
     data = request.json
     if data is None:
-        return jsonify({'error': 'リクエストボディが必要です'}), 400
+        return jsonify({'error': 'Request body is required'}), 400
     minutes = int(data.get('minutes', 0))
 
-    if minutes <= 0 or minutes > 180:  # 最大3時間
-        return jsonify({'error': '無効な時間です（1-180分）'}), 400
+    if minutes <= 0 or minutes > 180:  # Maximum 3 hours
+        return jsonify({'error': 'Invalid duration (1–180 minutes)'}), 400
 
     now = datetime.now()
     end_time = now + timedelta(minutes=minutes)
@@ -223,47 +223,47 @@ def start_timer():
 
     save_config(config)
 
-    # HTTPS通信を許可（iptablesブロックルール削除）
+    # Allow HTTPS traffic (remove iptables block rule)
     allow_https_traffic()
 
     return jsonify({
         'success': True,
-        'message': f'{minutes}分間のアクセスを許可しました',
+        'message': f'Access allowed for {minutes} minutes',
         'end_time': end_time.isoformat()
     })
 
 
 @app.route('/api/stop', methods=['POST'])
 def stop_timer():
-    """タイマーを停止"""
+    """Stop timer"""
     config = load_config()
     config['is_active'] = False
     config['start_time'] = None
     config['end_time'] = None
     save_config(config)
 
-    # HTTPS通信をブロック（iptablesブロックルール追加）
+    # Block HTTPS traffic (add iptables block rule)
     block_https_traffic()
 
     return jsonify({
         'success': True,
-        'message': 'アクセスを停止しました'
+        'message': 'Access stopped'
     })
 
 
 if __name__ == '__main__':
-    print("🌐 管理UIサーバーを起動中... (ポート 8080)")
-    print(f"📺 制御対象テレビIP: {TV_IP}")
-    print("⚙️  iptablesでHTTPS通信を時間制御します")
+    print("🌐 Starting management UI server... (port 8080)")
+    print(f"📺 Target TV IP: {TV_IP}")
+    print("⚙️  Controlling HTTPS traffic via iptables")
 
-    # ルーティング用ACCEPTルールを設定
+    # Set up routing rules for TV
     setup_tv_routing()
 
-    # 設定に基づいてiptables状態を復元
+    # Restore iptables state based on config
     if is_access_allowed():
         allow_https_traffic()
     else:
         block_https_traffic()
 
-    # Flask管理UIを起動
+    # Start Flask management UI
     app.run(host='0.0.0.0', port=8080, debug=False)

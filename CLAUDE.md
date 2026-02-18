@@ -2,197 +2,201 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## プロジェクト概要
+## Project Overview
 
-テレビからのHTTPS通信をiptablesで制御し、動画サービスの視聴時間を制限するシステム（video-time-guard）。
+A system (video-time-guard) that controls HTTPS traffic from a TV using iptables to limit viewing time for video streaming services.
 
-### 主な機能
+### Key Features
 
-1. **iptablesによるHTTPS通信制御** - テレビのIPからのポート443通信をブロック/許可
-2. **時間制限管理** - スマホから視聴時間を設定
-3. **管理WebUI** - モダンなグラスモーフィズムデザイン
-4. **nsenterによるホストネットワーク制御** - コンテナからホストのiptablesを操作
+1. **HTTPS traffic control via iptables** - Block/allow port 443 traffic from the TV's IP
+2. **Time limit management** - Set viewing time from a smartphone
+3. **Management Web UI** - Modern glassmorphism design
+4. **Host network control via nsenter** - Manipulate host iptables from within a container
 
-## 技術スタック
+## Technology Stack
 
-- **管理UI**: Python 3.11 + Flask 3.0.0
-- **通信制御**: iptables（nsenter経由でホストネットワーク名前空間を操作）
-- **フロントエンド**: HTML/CSS/JavaScript（グラスモーフィズム、アニメーション）
-- **コンテナ**: Docker + Docker Compose
-- **データ永続化**: JSON ファイル（/app/data/config.json）
+- **Management UI**: Python 3.11 + Flask 3.0.0
+- **Traffic control**: iptables (via nsenter to host network namespace)
+- **Frontend**: HTML/CSS/JavaScript (glassmorphism, animations)
+- **Container**: Docker + Docker Compose
+- **Data persistence**: JSON file (`/app/data/config.json`)
 
-## アーキテクチャ
+## Architecture
 
-### ポート構成
+### Port Configuration
 
-- **8080** - 管理UI（Flask）
+- **8080** - Management UI (Flask)
 
-### iptablesによる通信制御
+### Network Configuration
 
-- テレビのIP（環境変数 `TV_IP` で設定、デフォルト: `192.168.1.100`）からのHTTPS通信（ポート443）をFORWARDチェーンで制御
-- `nsenter --net=/host_ns` でホストのネットワーク名前空間に入りiptablesを実行
-- Docker コンテナに `SYS_ADMIN` + `NET_ADMIN` ケーパビリティを付与
-- `/proc/1/ns/net` をコンテナにマウント
-- `/proc/sys/net/ipv4/ip_forward` をコンテナにマウント（起動時にIPフォワーディングを自動有効化）
-
-### ネットワーク構成
-
-テレビのデフォルトゲートウェイをこのホストに設定し、NAT（MASQUERADE）でインターネットへ転送します。
+The host machine acts as a NAT gateway for the TV. The TV's default gateway must be set to this host.
 
 ```
-テレビ (TV_IP)
-  ↓ デフォルトゲートウェイ = このホスト
-このホスト (iptables FORWARD + MASQUERADE)
+TV (TV_IP)
+  ↓ Default gateway = this host
+This host (iptables FORWARD + MASQUERADE)
   ↓
-インターネット（ルーター経由）
+Internet (via router)
 ```
 
-### ディレクトリ構造
+### iptables Traffic Control
+
+- HTTPS traffic (port 443) from the TV's IP (set via `TV_IP` environment variable, default: `192.168.1.100`) is controlled in the FORWARD chain
+- `nsenter --net=/host_ns` enters the host's network namespace to execute iptables
+- Docker container is granted `SYS_ADMIN` + `NET_ADMIN` capabilities
+- `/proc/1/ns/net` is mounted into the container
+- `/proc/sys/net/ipv4/ip_forward` is mounted to enable IP forwarding from the container on startup
+
+### Directory Structure
 
 ```
 video-time-guard/
-├── app.py                 # Flask管理UIサーバー + iptables制御
+├── app.py                    # Flask management UI server + iptables control
 ├── templates/
-│   └── index.html         # 管理UI（グラスモーフィズムデザイン）
-├── data/                  # データ永続化ディレクトリ（Docker volume）
-│   └── config.json        # 設定ファイル
+│   └── index.html            # Management UI (glassmorphism design)
+├── data/                     # Data persistence directory (Docker volume)
+│   └── config.json           # Configuration file
 ├── doc/
-│   ├── README.md          # ドキュメント一覧
-│   └── TIME_MANAGEMENT.md # 残り時間管理の仕組み
+│   ├── README.md             # Document index (English)
+│   ├── README_JP.md          # Document index (Japanese)
+│   ├── TIME_MANAGEMENT.md    # Time management internals (English)
+│   └── TIME_MANAGEMENT_JP.md # Time management internals (Japanese)
 ├── Dockerfile
 ├── docker-compose.yml
 ├── requirements.txt
-├── README.md
-├── CLAUDE.md
+├── README.md                 # English documentation
+├── README_JP.md              # Japanese documentation
+├── CLAUDE.md                 # Developer guide (English)
+├── CLAUDE_JP.md              # Developer guide (Japanese)
 ├── LICENSE
 ├── .gitignore
 └── .dockerignore
 ```
 
-## 動作フロー
+## Operation Flow
 
-### 1. テレビからの通信制御
-
-```
-テレビ → このホスト（デフォルトGW）→ FORWARD チェーン
-                                          ↓
-                                   iptablesルール確認
-                                      ↓           ↓
-                                REJECTルール   REJECTルールなし
-                                あり            （ACCEPTルールで通過）
-                                  ↓              ↓
-                             TCP RST送信      MASQUERADEでNAT変換
-                             （接続拒否）      → インターネットへ転送
-                                              （動画視聴可能）
-```
-
-### 2. 時間設定（スマホ）
+### 1. TV Traffic Control
 
 ```
-スマホ → 管理UI(8080) → Flask → config.json 更新
+TV → This host (default GW) → FORWARD chain
                                     ↓
-                            iptablesルール操作
-                                    ↓
-                         HTTPS通信ブロック/許可
+                             Check iptables rules
+                               ↓               ↓
+                          REJECT rule     No REJECT rule
+                          present         (ACCEPT rule passes)
+                               ↓               ↓
+                          Send TCP RST    NAT via MASQUERADE
+                          (reject conn)   → Forward to internet
+                                          (video streaming available)
 ```
 
-### 3. iptables制御
+### 2. Time Setting (Smartphone)
 
-- `app.py` が `nsenter --net=/host_ns` 経由でiptablesコマンドを実行
-- **起動時** (`setup_tv_routing()`):
-  - IPフォワーディングを有効化（`/host_ip_forward` に `1` を書き込み）
-  - `iptables -A FORWARD -s TV_IP -j ACCEPT` でルーティング用ACCEPTルールを追加
-  - `iptables -A FORWARD -d TV_IP -m state --state RELATED,ESTABLISHED -j ACCEPT` で戻りパケットを許可
-  - `iptables -t nat -A POSTROUTING -s TV_IP -j MASQUERADE` でNAT変換を設定
-  - 設定ファイルの状態を読み込んでiptablesを復元
-- **開始時**: `iptables -D FORWARD` でREJECTルールを削除（HTTPS許可）
-- **停止時/時間切れ時**: `iptables -I FORWARD 1` でREJECTルールを先頭に追加（HTTPS拒否）
-- ブロック方式: `REJECT --reject-with tcp-reset`（即座に接続拒否）
-- 対象: テレビIP（環境変数 `TV_IP`）からのポート443宛通信
+```
+Smartphone → Management UI (8080) → Flask → Update config.json
+                                                 ↓
+                                         Manipulate iptables rules
+                                                 ↓
+                                      Block/allow HTTPS traffic
+```
 
-## 開発コマンド
+### 3. iptables Control
 
-### Docker操作
+- `app.py` executes iptables commands via `nsenter --net=/host_ns`
+- **On startup** (`setup_tv_routing()`):
+  - Enable IP forwarding (write `1` to `/host_ip_forward`)
+  - Add routing ACCEPT rule: `iptables -A FORWARD -s TV_IP -j ACCEPT`
+  - Add return packet ACCEPT rule: `iptables -A FORWARD -d TV_IP -m state --state RELATED,ESTABLISHED -j ACCEPT`
+  - Add NAT rule: `iptables -t nat -A POSTROUTING -s TV_IP -j MASQUERADE`
+  - Restore iptables state based on config file
+- **On start**: Delete REJECT rule with `iptables -D FORWARD` (allow HTTPS)
+- **On stop/expiry**: Insert REJECT rule with `iptables -I FORWARD 1` (block HTTPS)
+- Block method: `REJECT --reject-with tcp-reset` (immediate connection refusal)
+- Target: Port 443 traffic from TV IP (environment variable `TV_IP`)
+
+## Development Commands
+
+### Docker Operations
 
 ```bash
-# コンテナをビルド
+# Build container
 docker compose build
 
-# コンテナを起動（バックグラウンド）
+# Start container (background)
 docker compose up -d
 
-# コンテナを停止
+# Stop container
 docker compose down
 
-# コンテナの状態確認
+# Check container status
 docker compose ps
 
-# ログを確認（リアルタイム）
+# View logs (real-time)
 docker compose logs -f
 
-# コンテナを再起動
+# Restart container
 docker compose restart
 
-# コンテナをビルドし直して起動
+# Rebuild and start container
 docker compose up -d --build
 ```
 
-### テスト
+### Testing
 
 ```bash
-# 管理API - ステータス確認
+# Management API - check status
 curl http://localhost:8080/api/status
 
-# 管理API - アクセス許可（30分）
+# Management API - allow access (30 minutes)
 curl -X POST http://localhost:8080/api/start \
   -H "Content-Type: application/json" \
   -d '{"minutes": 30}'
 
-# 管理API - アクセス停止
+# Management API - stop access
 curl -X POST http://localhost:8080/api/stop
 
-# iptablesルール確認（ホスト側で実行）
+# Check iptables rules (run on host)
 sudo iptables -L FORWARD -n --line-numbers
 ```
 
-### アクセス方法
+### Access
 
-- **管理画面**: http://localhost:8080/
-- **API ステータス**: http://localhost:8080/api/status
+- **Management UI**: http://localhost:8080/
+- **API Status**: http://localhost:8080/api/status
 
-## コンポーネント詳細
+## Component Details
 
-### app.py（Flask管理UI + iptables制御）
+### app.py (Flask Management UI + iptables Control)
 
-- Flask Webサーバーをポート8080で起動
-- `nsenter` 経由でホストのiptablesを操作
-- テレビIP: 環境変数 `TV_IP`（デフォルト: `192.168.1.100`）
-- API エンドポイント:
-  - `GET /` - 管理UI
-  - `GET /api/status` - 現在の状態取得
-  - `POST /api/start` - タイマー開始（iptablesブロックルール削除）
-  - `POST /api/stop` - タイマー停止（iptablesブロックルール追加）
-- 主要関数:
-  - `run_iptables_command()` - `nsenter --net=/host_ns` でiptablesコマンド実行（リスト形式引数）
-  - `setup_tv_routing()` - 起動時にIPフォワーディング有効化・ACCEPTルール・MASQUERADEを設定
-  - `block_https_traffic()` - FORWARDチェーンにREJECTルールを追加
-  - `allow_https_traffic()` - FORWARDチェーンからREJECTルールを削除
-  - `is_access_allowed()` - 時間切れ確認 + 自動ブロック
-  - `get_remaining_time()` - 残り時間を秒で返す
+- Starts Flask web server on port 8080
+- Manipulates host iptables via `nsenter`
+- TV IP: environment variable `TV_IP` (default: `192.168.1.100`)
+- API endpoints:
+  - `GET /` - Management UI
+  - `GET /api/status` - Get current state
+  - `POST /api/start` - Start timer (delete iptables REJECT rule)
+  - `POST /api/stop` - Stop timer (add iptables REJECT rule)
+- Key functions:
+  - `run_iptables_command()` - Execute iptables commands via `nsenter --net=/host_ns` (list-form arguments)
+  - `setup_tv_routing()` - On startup: enable IP forwarding, add ACCEPT rules and MASQUERADE
+  - `block_https_traffic()` - Add REJECT rule to FORWARD chain
+  - `allow_https_traffic()` - Remove REJECT rule from FORWARD chain
+  - `is_access_allowed()` - Check expiry + auto-block
+  - `get_remaining_time()` - Return remaining time in seconds
 
-### templates/index.html（管理UI）
+### templates/index.html (Management UI)
 
-- グラスモーフィズムデザイン（`backdrop-filter: blur(20px)`）
-- アニメーション付きグラデーション背景
-- 50個の浮遊パーティクルエフェクト
-- パルスアニメーション付き状態インジケーター
-- リアルタイム更新（1秒ごと）
+- Glassmorphism design (`backdrop-filter: blur(20px)`)
+- Animated gradient background
+- 50 floating particle effects
+- Status indicator with pulse animation
+- Real-time update (every 1 second)
 
-### 設定管理（config.json）
+### Configuration Management (config.json)
 
-- 保存場所: `/app/data/config.json`
-- Docker volumeでホストにマウント（`./data:/app/data`）
-- 構造:
+- Location: `/app/data/config.json`
+- Persisted to host via Docker volume (`./data:/app/data`)
+- Structure:
   ```json
   {
     "allowed_minutes": 30,
@@ -202,113 +206,112 @@ sudo iptables -L FORWARD -n --line-numbers
   }
   ```
 
-### Docker構成（docker-compose.yml）
+### Docker Configuration (docker-compose.yml)
 
-- ポート: `8080:8080`（管理UIのみ）
-- ボリューム:
-  - `./data:/app/data` - 設定ファイル永続化
-  - `/proc/1/ns/net:/host_ns:ro` - ホストネットワーク名前空間アクセス
-  - `/proc/sys/net/ipv4/ip_forward:/host_ip_forward` - ホストのIPフォワーディング制御
-- ケーパビリティ: `SYS_ADMIN`, `NET_ADMIN`（iptables操作に必要）
-- 環境変数: `TZ=Asia/Tokyo`, `TV_IP`（テレビのIPアドレス）
+- Port: `8080:8080` (management UI only)
+- Volumes:
+  - `./data:/app/data` - Configuration file persistence
+  - `/proc/1/ns/net:/host_ns:ro` - Host network namespace access
+  - `/proc/sys/net/ipv4/ip_forward:/host_ip_forward` - Host IP forwarding control
+- Capabilities: `SYS_ADMIN`, `NET_ADMIN` (required for iptables operations)
+- Environment: `TZ=Asia/Tokyo`, `TV_IP` (TV IP address)
 
 ### Dockerfile
 
-- ベース: `python:3.11-slim`
-- 追加パッケージ: `util-linux`（nsenter）, `iptables`
-- 公開ポート: 8080
-- エントリポイント: `python app.py`
+- Base: `python:3.11-slim`
+- Additional packages: `util-linux` (nsenter), `iptables`
+- Exposed port: 8080
+- Entrypoint: `python app.py`
 
-## 開発時の注意点
+## Development Notes
 
-### iptablesの操作
+### iptables Operations
 
-- `nsenter --net=/host_ns` でホストのネットワーク名前空間に入る
-- `iptables -I FORWARD 1` でチェーン先頭にルールを挿入（優先度最高）
-- `iptables -D FORWARD` でルールを削除
-- ルール追加前に既存ルールを削除して重複を防止
-- `REJECT --reject-with tcp-reset` でTCP RSTを送信（接続を即座に拒否）
-- コマンド実行は `subprocess.run()` でリスト形式の引数を使用（`shell=True` 不使用）
-- 起動時に以下のルールを自動設定（`-C` で既存確認後、なければ追加）:
-  - `iptables -A FORWARD -s TV_IP -j ACCEPT`（テレビ → インターネット）
-  - `iptables -A FORWARD -d TV_IP -m state --state RELATED,ESTABLISHED -j ACCEPT`（戻りパケット）
-  - `iptables -t nat -A POSTROUTING -s TV_IP -j MASQUERADE`（NAT変換）
-- IPフォワーディング: `/proc/sys/net/ipv4/ip_forward`（コンテナ経由でホストに書き込み）
+- Enter host network namespace with `nsenter --net=/host_ns`
+- Insert rule at chain head with `iptables -I FORWARD 1` (highest priority)
+- Delete rule with `iptables -D FORWARD`
+- Delete existing rules before adding to prevent duplicates
+- `REJECT --reject-with tcp-reset` sends TCP RST (immediate connection refusal)
+- Commands use `subprocess.run()` with list-form arguments (no `shell=True`)
+- Rules automatically set on startup (check with `-C`, add only if missing):
+  - `iptables -A FORWARD -s TV_IP -j ACCEPT` (TV → internet)
+  - `iptables -A FORWARD -d TV_IP -m state --state RELATED,ESTABLISHED -j ACCEPT` (return packets)
+  - `iptables -t nat -A POSTROUTING -s TV_IP -j MASQUERADE` (NAT)
+- IP forwarding: write to `/proc/sys/net/ipv4/ip_forward` via container mount
 
-### タイムゾーン
+### Timezone
 
-- コンテナ環境変数で `TZ=Asia/Tokyo` を設定済み
-- Python の `datetime.now()` は日本時間
+- `TZ=Asia/Tokyo` set via container environment variable
+- Python's `datetime.now()` returns Japan time
 
-### 時間制限
+### Time Limits
 
-- 最小: 1分
-- 最大: 180分（3時間）
-- フロントエンドとバックエンドの両方で検証
-- 時間切れ時に `is_access_allowed()` が自動でブロックルールを追加
+- Minimum: 1 minute
+- Maximum: 180 minutes (3 hours)
+- Validated on both frontend and backend
+- `is_access_allowed()` automatically adds block rule on expiry
 
-### テレビIPの変更
+### Changing TV IP
 
-- 環境変数 `TV_IP` で設定可能
-- `docker-compose.yml` または `.env` ファイルで指定
-- デフォルト値: `192.168.1.100`
+- Configurable via `TV_IP` environment variable
+- Set in `docker-compose.yml` or `.env` file
+- Default: `192.168.1.100`
 
-### ブロック範囲
+### Block Scope
 
-- 現在の実装ではテレビIPからの**全HTTPS通信**（ポート443）をブロック
-- YouTube以外のHTTPSサイト（Netflix、Amazon Primeなど）もブロックされる
-- HTTP通信（ポート80）は影響を受けない
+- Current implementation blocks **all HTTPS traffic** (port 443) from the TV IP
+- Sites other than YouTube (Netflix, Amazon Prime, etc.) are also blocked
+- HTTP traffic (port 80) is not affected
 
-## トラブルシューティング
+## Troubleshooting
 
-### ブロックが機能しない
+### Blocking Not Working
 
-1. コンテナが起動しているか確認: `docker compose ps`
-2. iptablesルールを確認: `sudo iptables -L FORWARD -n --line-numbers`
-3. テレビのIPアドレスが `TV_IP` に正しく設定されているか確認
-4. コンテナにケーパビリティが付与されているか確認
-5. ログを確認: `docker compose logs | grep IPTABLES`
+1. Check if container is running: `docker compose ps`
+2. Check iptables rules: `sudo iptables -L FORWARD -n --line-numbers`
+3. Verify TV IP address is correctly set in `TV_IP`
+4. Check container capabilities
+5. Check logs: `docker compose logs | grep IPTABLES`
 
-### 時間設定が反映されない
+### Time Setting Not Reflected
 
-1. `/app/data/config.json` が正しく作成されているか確認
-2. iptablesルールが正しく操作されているか確認
-3. タイムゾーンが正しいか確認
+1. Check if `/app/data/config.json` is created correctly
+2. Check if iptables rules are being manipulated correctly
+3. Verify timezone is correct
 
-### nsenterが失敗する
+### nsenter Failing
 
-1. `/proc/1/ns/net` がマウントされているか確認
-2. `SYS_ADMIN` ケーパビリティが付与されているか確認
-3. コンテナ内で `nsenter --net=/host_ns iptables -L` を実行してテスト
+1. Check if `/proc/1/ns/net` is mounted
+2. Check if `SYS_ADMIN` capability is granted
+3. Test inside container: `nsenter --net=/host_ns iptables -L`
 
-### ポート競合
+### Port Conflict
 
 ```bash
-# ポート8080が使用中の場合
-# docker-compose.yml の ports を変更
+# If port 8080 is in use, change ports in docker-compose.yml
 ports:
-  - "9090:8080"  # 管理UI
+  - "9090:8080"  # Management UI
 ```
 
-## セキュリティ
+## Security
 
-- iptablesはカーネルレベルで通信を制御（バイパスが困難）
-- 管理UIは認証なし（信頼できるネットワーク内で使用）
-- 外部公開する場合は認証機能の追加を推奨
-- コンテナに `SYS_ADMIN` + `NET_ADMIN` を付与しているため注意が必要
+- iptables controls traffic at kernel level (difficult to bypass)
+- Management UI has no authentication (use within trusted network only)
+- Adding authentication is recommended for external access
+- Container is granted `SYS_ADMIN` + `NET_ADMIN` — handle with care
 
-## 拡張機能の実装例
+## Extension Examples
 
-### 特定時間帯のみ許可
+### Allow Only During Specific Hours
 
-`app.py` の `is_access_allowed()` に時間帯チェックを追加:
+Add time-of-day check to `is_access_allowed()` in `app.py`:
 
 ```python
 def is_access_allowed():
     now = datetime.now()
-    # 18:00-21:00のみ許可
+    # Allow only between 18:00–21:00
     if not (18 <= now.hour < 21):
         return False
-    # 既存の時間制限チェック
+    # Existing time limit check
     ...
 ```

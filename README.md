@@ -1,174 +1,196 @@
 # video-time-guard
 
-テレビからのHTTPS通信をiptablesで制御し、動画サービスの視聴時間を制限するシステムです。
+A system that controls TV access to video streaming services by managing HTTPS traffic with iptables.
 
-## 機能
+## Features
 
-- **HTTPS通信制御** - iptablesでテレビからのHTTPS通信をブロック/許可
-- **時間制限機能** - スマホから視聴時間を設定（1〜180分）
-- **スマホ管理UI** - ブラウザから簡単に時間設定
-- **Docker対応** - 簡単にデプロイ可能
+- **HTTPS traffic control** - Block/allow HTTPS traffic from the TV using iptables
+- **Time limit** - Set viewing time from a smartphone (1–180 minutes)
+- **Smartphone management UI** - Easy time configuration via browser
+- **Docker support** - Simple deployment with Docker Compose
 
-## 仕組み
+## How It Works
 
-1. Dockerコンテナからホストのiptablesを操作（nsenter経由）
-2. テレビのIP（環境変数 `TV_IP` で設定）からのHTTPS通信（ポート443）をブロック/許可
-3. デフォルトではHTTPS通信がブロックされた状態
-4. スマホから時間を設定すると、その時間だけHTTPS通信を許可
-5. 時間切れまたは手動停止でHTTPS通信を再びブロック
+1. The Docker container controls the host's iptables via `nsenter`
+2. HTTPS traffic (port 443) from the TV's IP (configured via `TV_IP` environment variable) is blocked/allowed
+3. By default, HTTPS traffic is blocked on startup
+4. Setting a time limit from a smartphone allows HTTPS traffic for that duration
+5. Traffic is blocked again when time expires or manually stopped
 
-**注意**: 現在の実装ではテレビからの**全HTTPS通信**がブロック対象です（YouTube以外のHTTPSサイトも含む）。
+**Note:** The current implementation blocks **all HTTPS traffic** from the TV (including sites other than YouTube, such as Netflix and Amazon Prime).
 
-## クイックスタート
+## Architecture
 
-### 1. テレビのIPアドレスを設定
+The host machine acts as a NAT gateway for the TV. The TV's default gateway must be set to this host.
 
-環境変数 `TV_IP` でテレビのIPアドレスを設定します。
-
-```bash
-# .env ファイルを作成（推奨）
-echo "TV_IP=192.168.1.100" > .env
-
-# または docker-compose.yml の environment セクションで直接指定
+```
+TV (TV_IP)
+  ↓ Default gateway = this host
+This host (iptables FORWARD + MASQUERADE)
+  ↓
+Internet (via router)
 ```
 
-### 2. サーバーでコンテナを起動
+On container startup, the following are automatically configured:
+- IP forwarding enabled
+- FORWARD ACCEPT rules for TV traffic
+- NAT MASQUERADE rule
+
+## Quick Start
+
+### 1. Set the TV's IP address
+
+Configure the TV's IP address via the `TV_IP` environment variable.
+
+```bash
+# Create .env file (recommended)
+echo "TV_IP=192.168.1.100" > .env
+
+# Or set directly in the environment section of docker-compose.yml
+```
+
+### 2. Set the TV's default gateway
+
+On the TV's network settings, set the default gateway to this host's IP address.
+
+### 3. Start the container on the server
 
 ```bash
 docker compose up -d
 ```
 
-### 3. スマホから管理
+### 4. Manage from smartphone
 
-ブラウザで以下にアクセス：
+Open the following URL in your smartphone browser:
 
 ```
-http://[サーバーのIPアドレス]:8080/
+http://[server IP address]:8080/
 ```
 
-視聴時間を設定して「開始」ボタンをクリック。
+Set the viewing time and click the "Start" button.
 
-## ポート
+## Ports
 
-- **8080** - 管理UI（スマホからアクセス）
+- **8080** - Management UI (access from smartphone)
 
-## セキュリティに関する注意
+## Security Notice
 
-このシステムはDockerコンテナに以下の特権を付与しています：
+This system grants the following privileges to the Docker container:
 
-- **SYS_ADMIN** - `nsenter` でホストのネットワーク名前空間にアクセスするために必要
-- **NET_ADMIN** - iptablesルールを操作するために必要
+- **SYS_ADMIN** - Required to access the host's network namespace via `nsenter`
+- **NET_ADMIN** - Required to manipulate iptables rules
 
-これらの特権により、コンテナはホストのネットワーク設定を変更できます。**信頼できるネットワーク内**でのみ使用してください。管理UIには認証機能がないため、外部公開する場合は認証機能の追加やリバースプロキシの利用を推奨します。
+These privileges allow the container to modify the host's network configuration. Use only within a **trusted network**. Since the management UI has no authentication, adding authentication or using a reverse proxy is recommended for external access.
 
-## サーバーのIPアドレス確認
+## Check Server IP Address
 
 ```bash
 ip addr show | grep "inet " | grep -v 127.0.0.1
 ```
 
-または
+or
 
 ```bash
 hostname -I
 ```
 
-## 使い方
+## Usage
 
-### 視聴時間の設定
+### Setting Viewing Time
 
-1. スマホのブラウザで `http://[サーバーIP]:8080/` を開く
-2. クイックボタン（15分/30分/60分）または任意の時間を入力
-3. 「開始」ボタンをクリック
-4. 設定した時間だけテレビでHTTPSサイトが視聴可能になる
+1. Open `http://[server IP]:8080/` in your smartphone browser
+2. Use quick buttons (15 min / 30 min / 60 min) or enter a custom duration
+3. Click the "Start" button
+4. HTTPS sites will be accessible on the TV for the set duration
 
-### 視聴の停止
+### Stopping Viewing
 
-管理画面で「停止」ボタンをクリックすると即座にHTTPS通信がブロックされます。
+Click the "Stop" button on the management screen to immediately block HTTPS traffic.
 
-## 必要な条件
+## Requirements
 
 - Docker + Docker Compose
-- テレビとサーバーが同じネットワーク上にあること
-- **テレビのデフォルトゲートウェイをこのサーバーのIPアドレスに設定すること**（テレビ側の設定）
-  - サーバーがNATゲートウェイとして機能し、テレビのトラフィックをiptablesで制御します
-  - IPフォワーディングの有効化・ACCEPTルール・MASQUERADEはコンテナ起動時に自動で設定されます
+- TV and server on the same network
+- **TV's default gateway must be set to this host's IP address** (TV-side configuration)
+  - The server acts as a NAT gateway and controls TV traffic via iptables
+  - IP forwarding, ACCEPT rules, and MASQUERADE are automatically configured on container startup
 
-## 開発コマンド
+## Development Commands
 
 ```bash
-# コンテナのビルド
+# Build container
 docker compose build
 
-# コンテナの起動
+# Start container
 docker compose up -d
 
-# ログの確認
+# View logs
 docker compose logs -f
 
-# コンテナの停止
+# Stop container
 docker compose down
 
-# コンテナの再起動
+# Restart container
 docker compose restart
 ```
 
-## テスト
+## Testing
 
-### 管理API
+### Management API
 
 ```bash
-# ステータス確認
+# Check status
 curl http://localhost:8080/api/status
 
-# アクセス許可（30分）
+# Allow access (30 minutes)
 curl -X POST http://localhost:8080/api/start \
   -H "Content-Type: application/json" \
   -d '{"minutes": 30}'
 
-# アクセス停止
+# Stop access
 curl -X POST http://localhost:8080/api/stop
 ```
 
-### iptablesルール確認
+### Check iptables Rules
 
 ```bash
-# ホスト側でiptablesルールを確認（TV_IPに設定したアドレスで検索）
+# Check iptables rules on the host (search by TV_IP address)
 sudo iptables -L FORWARD -n --line-numbers
 ```
 
-## トラブルシューティング
+## Troubleshooting
 
-### ブロックが機能しない
+### Blocking Not Working
 
-1. コンテナが起動しているか確認: `docker compose ps`
-2. iptablesルールを確認: `sudo iptables -L FORWARD -n --line-numbers`
-3. テレビのIPアドレスが `TV_IP` に正しく設定されているか確認
-4. ログを確認: `docker compose logs | grep IPTABLES`
+1. Check if container is running: `docker compose ps`
+2. Check iptables rules: `sudo iptables -L FORWARD -n --line-numbers`
+3. Verify `TV_IP` is set to the correct TV IP address
+4. Check logs: `docker compose logs | grep IPTABLES`
 
-### 管理画面にアクセスできない
+### Cannot Access Management UI
 
 ```bash
-# コンテナが起動しているか確認
+# Check if container is running
 docker compose ps
 
-# ログを確認
+# View logs
 docker compose logs
 ```
 
-## 技術仕様
+## Technical Specifications
 
-- **バックエンド**: Python 3.11 + Flask 3.0.0
-- **通信制御**: iptables（nsenter経由でホストネットワーク名前空間を操作）
-- **フロントエンド**: HTML/CSS/JavaScript（グラスモーフィズムデザイン）
-- **コンテナ**: Docker + Docker Compose
-- **Docker特権**: SYS_ADMIN + NET_ADMIN ケーパビリティ
+- **Backend**: Python 3.11 + Flask 3.0.0
+- **Traffic control**: iptables (via nsenter to host network namespace)
+- **Frontend**: HTML/CSS/JavaScript (glassmorphism design)
+- **Container**: Docker + Docker Compose
+- **Docker privileges**: SYS_ADMIN + NET_ADMIN capabilities
 
-## ドキュメント
+## Documentation
 
-- **[CLAUDE.md](CLAUDE.md)** - 開発者向けガイド（アーキテクチャ、開発コマンド）
-- **[doc/TIME_MANAGEMENT.md](doc/TIME_MANAGEMENT.md)** - 残り時間管理の仕組み（詳細な動作フロー）
+- **[CLAUDE.md](CLAUDE.md)** - Developer guide (architecture, development commands)
+- **[doc/TIME_MANAGEMENT.md](doc/TIME_MANAGEMENT.md)** - Time management internals
+- **[README_JP.md](README_JP.md)** - Japanese version of this document
 
-## ライセンス
+## License
 
 MIT

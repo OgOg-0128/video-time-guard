@@ -1,56 +1,58 @@
-# ドキュメント
+# Documentation
 
-このディレクトリには、video-time-guard（動画サービス視聴制限システム）の詳細なドキュメントが含まれています。
+This directory contains detailed documentation for video-time-guard (video streaming time restriction system).
 
-## ドキュメント一覧
+## Document List
 
 ### [TIME_MANAGEMENT.md](TIME_MANAGEMENT.md)
-**残り時間管理の仕組み**
+**Time Management Internals**
 
-残り時間の計算、保存、表示、制御の詳細な仕組みを解説したドキュメントです。
+A document explaining the detailed mechanism for calculating, storing, displaying, and controlling remaining time.
 
-**内容:**
-- データ構造とJSON形式
-- アーキテクチャ概要（2つのコンポーネント）
-- 動作フロー（Mermaid図付き）
-  - 時間設定の流れ
-  - 残り時間表示の流れ（1秒ごとの更新）
-  - 時間切れ時の自動ブロック
-- コードの詳細解説
-- 重要なポイント（5つの設計判断）
-- タイムライン例
-- 動作確認コマンド
+**Contents:**
+- Data structure and JSON format
+- Architecture overview (two components)
+- Operation flow (with Mermaid diagrams)
+  - Time setting flow
+  - Remaining time display flow (1-second updates)
+  - Automatic blocking on expiry
+- Detailed code explanation
+- Key points (5 design decisions)
+- Timeline example
+- Verification commands
 
-**対象読者:**
-- システムの内部動作を理解したい開発者
-- 時間管理機能の修正や拡張を行う開発者
-- トラブルシューティングを行う運用担当者
+**Target audience:**
+- Developers who want to understand the internal behavior of the system
+- Developers modifying or extending the time management feature
+- Operations staff performing troubleshooting
 
 ---
 
-## その他のドキュメント
+## Other Documentation
 
-プロジェクトルートには以下のドキュメントもあります：
+The project root also contains:
 
-- **[../README.md](../README.md)** - プロジェクト概要、クイックスタート、使い方
-- **[../CLAUDE.md](../CLAUDE.md)** - 開発者向けガイド、アーキテクチャ、開発コマンド
+- **[../README.md](../README.md)** - Project overview, quick start, usage (English)
+- **[../README_JP.md](../README_JP.md)** - Project overview, quick start, usage (Japanese)
+- **[../CLAUDE.md](../CLAUDE.md)** - Developer guide, architecture, development commands (English)
+- **[../CLAUDE_JP.md](../CLAUDE_JP.md)** - Developer guide, architecture, development commands (Japanese)
 
-## ドキュメントの使い分け
+## Document Guide
 
-| ドキュメント | 用途 |
-|------------|------|
-| README.md | プロジェクトの概要を知りたい、導入したい |
-| CLAUDE.md | 開発環境のセットアップ、コマンドを知りたい |
-| doc/TIME_MANAGEMENT.md | 時間管理の仕組みを深く理解したい |
+| Document | Use When |
+|----------|----------|
+| README.md | Learning project overview or getting started |
+| CLAUDE.md | Setting up dev environment or looking up commands |
+| doc/TIME_MANAGEMENT.md | Deep-diving into time management internals |
 
-## Mermaid図について
+## About Mermaid Diagrams
 
-このドキュメントでは、図の表現にMermaid記法を使用しています。以下の環境で図が自動的に描画されます：
+This documentation uses Mermaid notation for diagrams. Diagrams are automatically rendered in:
 
 - GitHub
 - GitLab
-- VS Code（Markdown Preview Enhanced拡張機能）
+- VS Code (with Markdown Preview Enhanced extension)
 - Obsidian
-- その他多くのMarkdownエディタ
+- Many other Markdown editors
 
-Mermaidをサポートしていない環境でも、各図の下に詳細な箇条書き説明があるため、内容を理解できます。
+Even in environments that don't support Mermaid, each diagram is followed by a detailed bullet-point explanation so the content can still be understood.
