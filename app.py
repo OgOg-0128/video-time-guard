@@ -7,6 +7,8 @@ from flask import Flask, render_template, request, jsonify
 import json
 import os
 import subprocess
+import threading
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -251,10 +253,26 @@ def stop_timer():
     })
 
 
+def timer_watchdog():
+    """Background thread: check timer expiry every 60 seconds and block if expired"""
+    while True:
+        time.sleep(60)
+        config = load_config()
+        if config['is_active'] and config['end_time']:
+            if datetime.now() > datetime.fromisoformat(config['end_time']):
+                print("[WATCHDOG] Timer expired, blocking HTTPS traffic", flush=True)
+                is_access_allowed()  # handles blocking and config reset
+
+
 if __name__ == '__main__':
     print("🌐 Starting management UI server... (port 8080)")
     print(f"📺 Target TV IP: {TV_IP}")
     print("⚙️  Controlling HTTPS traffic via iptables")
+
+    # Start background watchdog thread
+    watchdog = threading.Thread(target=timer_watchdog, daemon=True)
+    watchdog.start()
+    print("[WATCHDOG] Timer watchdog started (interval: 60s)", flush=True)
 
     # Set up routing rules for TV
     setup_tv_routing()
